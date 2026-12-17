@@ -1520,3 +1520,42 @@ button:disabled {
         justify-content: center;
     }
 }
+
+
+/* Controles de professor para pausar, retomar e encerrar salas de quiz. */
+.classroom-control-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-block: 0.75rem;
+}
+.classroom-control-actions .button {
+    margin: 0;
+}
+.classroom-control-actions .button.danger {
+    background: #a83245;
+    border-color: #a83245;
+    color: #fff;
+}
+.classroom-control-actions .button.danger:hover {
+    background: #872638;
+    border-color: #872638;
+}
+.quiz-paused-notice {
+    margin: 0 0 1rem;
+    padding: 1rem 1.1rem;
+    border: 1px solid var(--border-color, #c6a7c9);
+    border-radius: 0.85rem;
+    background: var(--surface-muted, rgba(150, 100, 160, 0.12));
+    color: var(--text-color, inherit);
+    font-weight: 650;
+}
+@media (max-width: 600px) {
+    .classroom-control-actions {
+        display: grid;
+        grid-template-columns: 1fr;
+    }
+    .classroom-control-actions .button {
+        width: 100%;
+    }
+}

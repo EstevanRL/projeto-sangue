@@ -30,7 +30,7 @@ final class ClassroomService
         if ($activeRoom) {
             $repo->finalizeExpiredRoom((int) $activeRoom['id']);
             if ($repo->findActiveRoomForTeacher((int) $user['id'])) {
-                return $this->error('Você já possui uma sala aguardando alunos ou com quiz em andamento.', 409);
+                return $this->error('Você já possui uma sala aguardando alunos ou com quiz em andamento/pausado.', 409);
             }
         }
 
@@ -86,7 +86,7 @@ final class ClassroomService
             $repo->finalizeExpiredRoom((int) $latest['id']);
             $latest = $repo->findRoomById((int) $latest['id']) ?? $latest;
         }
-        if (!$existing && $latest && in_array($latest['status'], ['aguardando', 'em_andamento'], true)) {
+        if (!$existing && $latest && in_array($latest['status'], ['aguardando', 'em_andamento', 'pausada'], true)) {
             return $this->error('Você já está participando de outra sala. Termine essa atividade antes de entrar em outra.', 409);
         }
 
@@ -138,6 +138,57 @@ final class ClassroomService
         return ['success' => true, 'message' => 'Quiz liberado. O cronômetro começou a contar.'];
     }
 
+    public function pauseRoom(array $user, int $roomId): array
+    {
+        if (($user['perfil'] ?? '') !== 'professor') {
+            return $this->error('Somente professores podem pausar o quiz.', 403);
+        }
+        $repo = $this->repository();
+        if (!$repo) return $this->error('O banco de dados está indisponível.', 503);
+        $room = $repo->findRoomById($roomId);
+        if (!$room || (int) $room['professor_id'] !== (int) $user['id']) {
+            return $this->error('Sala não encontrada.', 404);
+        }
+        $result = $repo->pauseRoom($roomId);
+        if ($result === 'expired') return $this->error('O tempo acabou antes da pausa. O ranking já foi fechado.', 409);
+        if ($result !== 'paused') return $this->error('A sala não está em andamento ou já foi alterada.', 409);
+        return ['success' => true, 'message' => 'Quiz pausado. O tempo restante foi preservado.'];
+    }
+
+    public function resumeRoom(array $user, int $roomId): array
+    {
+        if (($user['perfil'] ?? '') !== 'professor') {
+            return $this->error('Somente professores podem retomar o quiz.', 403);
+        }
+        $repo = $this->repository();
+        if (!$repo) return $this->error('O banco de dados está indisponível.', 503);
+        $room = $repo->findRoomById($roomId);
+        if (!$room || (int) $room['professor_id'] !== (int) $user['id']) {
+            return $this->error('Sala não encontrada.', 404);
+        }
+        $result = $repo->resumeRoom($roomId);
+        if ($result === 'expired') return $this->error('Não há tempo restante. O ranking foi fechado.', 409);
+        if ($result !== 'resumed') return $this->error('A sala não está pausada ou já foi alterada.', 409);
+        return ['success' => true, 'message' => 'Quiz retomado. O cronômetro voltou a contar.'];
+    }
+
+    public function endRoom(array $user, int $roomId): array
+    {
+        if (($user['perfil'] ?? '') !== 'professor') {
+            return $this->error('Somente professores podem encerrar o quiz.', 403);
+        }
+        $repo = $this->repository();
+        if (!$repo) return $this->error('O banco de dados está indisponível.', 503);
+        $room = $repo->findRoomById($roomId);
+        if (!$room || (int) $room['professor_id'] !== (int) $user['id']) {
+            return $this->error('Sala não encontrada.', 404);
+        }
+        if (!$repo->closeRoomByTeacher($roomId)) {
+            return $this->error('A sala não está em andamento ou pausada.', 409);
+        }
+        return ['success' => true, 'message' => 'Quiz encerrado. O ranking final está disponível.'];
+    }
+
     public function submitAnswer(array $user, int $roomId, int $questionNumber, int $answerIndex): array
     {
         if (($user['perfil'] ?? '') !== 'aluno') {
@@ -159,8 +210,11 @@ final class ClassroomService
             if (!$room || !$participant) {
                 return $this->error('Você não faz parte dessa sala.', 403);
             }
+            if ($room['status'] === 'pausada') {
+                return $this->error('O professor pausou o quiz. Aguarde a retomada para responder.', 409);
+            }
             if ($room['status'] !== 'em_andamento' || in_array($participant['status'], ['concluido', 'tempo_esgotado'], true)) {
-                return $this->error('O tempo da sala terminou ou o quiz não está aceitando respostas.', 409);
+                return $this->error('O quiz foi encerrado ou não está aceitando respostas.', 409);
             }
 
             $expectedQuestion = (int) $participant['respostas'] + 1;
@@ -185,6 +239,9 @@ final class ClassroomService
                 if (!empty($result['expired'])) {
                     return $this->error('O tempo definido pelo professor terminou. Suas respostas anteriores foram consideradas no ranking.', 409);
                 }
+                if (!empty($result['paused'])) {
+                    return $this->error('O professor pausou o quiz. Aguarde a retomada para responder.', 409);
+                }
                 return $this->error('A sala foi encerrada ou seu progresso mudou. Atualize a página para consultar o resultado.', 409);
             }
 
@@ -198,6 +255,7 @@ final class ClassroomService
                 'streak' => $streak,
                 'answered_count' => (int) ($updated['respostas'] ?? $questionNumber),
                 'finished' => $result['finished'],
+                'room_finished' => $result['room_finished'] ?? false,
             ]];
         } catch (Throwable $exception) {
             return $this->error('Não foi possível salvar sua resposta. Tente novamente.', 503);
@@ -258,6 +316,7 @@ final class ClassroomService
             'tempo_minutos' => isset($room['tempo_minutos']) ? (int) $room['tempo_minutos'] : null,
             'segundos_restantes' => max(0, (int) ($room['segundos_restantes'] ?? 0)),
             'termina_em' => $room['termina_em'] ?? null,
+            'motivo_encerramento' => $room['motivo_encerramento'] ?? null,
         ];
     }
 

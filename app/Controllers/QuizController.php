@@ -30,7 +30,7 @@ final class QuizController
             if ($room) {
                 $classrooms->finalizeExpiredRoom((int) $room['id']);
                 $room = $classrooms->findRoomById((int) $room['id']) ?? $room;
-                if (in_array($room['status'], ['aguardando', 'em_andamento'], true)) {
+                if (in_array($room['status'], ['aguardando', 'em_andamento', 'pausada'], true)) {
                     JsonResponse::error('Você está participando de um quiz em sala. Aguarde o professor liberar ou encerrar a atividade.', 409);
                 }
             }

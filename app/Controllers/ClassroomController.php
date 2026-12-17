@@ -47,6 +47,36 @@ final class ClassroomController
         JsonResponse::success([], $result['message']);
     }
 
+    public function pause(): void
+    {
+        $user = SessionManager::currentUser();
+        if (!$user) JsonResponse::error('Entre na sua conta para continuar.', 401);
+        $input = Request::json();
+        $result = $this->service->pauseRoom($user, (int) ($input['sala_id'] ?? 0));
+        if (!$result['success']) JsonResponse::error($result['message'], (int) $result['status']);
+        JsonResponse::success([], $result['message']);
+    }
+
+    public function resume(): void
+    {
+        $user = SessionManager::currentUser();
+        if (!$user) JsonResponse::error('Entre na sua conta para continuar.', 401);
+        $input = Request::json();
+        $result = $this->service->resumeRoom($user, (int) ($input['sala_id'] ?? 0));
+        if (!$result['success']) JsonResponse::error($result['message'], (int) $result['status']);
+        JsonResponse::success([], $result['message']);
+    }
+
+    public function end(): void
+    {
+        $user = SessionManager::currentUser();
+        if (!$user) JsonResponse::error('Entre na sua conta para continuar.', 401);
+        $input = Request::json();
+        $result = $this->service->endRoom($user, (int) ($input['sala_id'] ?? 0));
+        if (!$result['success']) JsonResponse::error($result['message'], (int) $result['status']);
+        JsonResponse::success([], $result['message']);
+    }
+
     public function answer(): void
     {
         $user = SessionManager::currentUser();

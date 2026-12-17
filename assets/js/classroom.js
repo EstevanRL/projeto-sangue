@@ -8,6 +8,7 @@ class ClassroomPortalController {
         this.polling = false;
         this.timerDeadlineAt = null;
         this.finishedRoomDisplayedId = null;
+        this.currentClosureReason = null;
 
         this.bindEvents();
         this.refresh();
@@ -22,6 +23,9 @@ class ClassroomPortalController {
         document.getElementById('createRoomButton')?.addEventListener('click', () => this.createRoom());
         document.getElementById('joinRoomButton')?.addEventListener('click', () => this.joinRoom());
         document.getElementById('startRoomButton')?.addEventListener('click', () => this.startRoom());
+        document.getElementById('pauseRoomButton')?.addEventListener('click', () => this.pauseRoom());
+        document.getElementById('resumeRoomButton')?.addEventListener('click', () => this.resumeRoom());
+        document.getElementById('endRoomButton')?.addEventListener('click', () => this.endRoom());
         document.getElementById('classroomCode')?.addEventListener('input', (event) => {
             event.target.value = event.target.value.toUpperCase().replace(/[^A-F0-9]/g, '').slice(0, 6);
         });
@@ -89,6 +93,52 @@ class ClassroomPortalController {
         }
     }
 
+    async pauseRoom() {
+        if (!this.roomId) return;
+        const button = document.getElementById('pauseRoomButton');
+        if (button) button.disabled = true;
+        try {
+            await ApiClient.post(window.appUrl('api/classrooms/pause.php'), { sala_id: this.roomId });
+            await this.refresh();
+            this.setMessage('teacherRoomMessage', 'Quiz pausado. As perguntas e o cronômetro estão suspensos.', 'success');
+        } catch (error) {
+            this.setMessage('teacherRoomMessage', error.message, 'error');
+        } finally {
+            if (button) button.disabled = false;
+        }
+    }
+
+    async resumeRoom() {
+        if (!this.roomId) return;
+        const button = document.getElementById('resumeRoomButton');
+        if (button) button.disabled = true;
+        try {
+            await ApiClient.post(window.appUrl('api/classrooms/resume.php'), { sala_id: this.roomId });
+            await this.refresh();
+            this.setMessage('teacherRoomMessage', 'Quiz retomado. O cronômetro voltou a contar.', 'success');
+        } catch (error) {
+            this.setMessage('teacherRoomMessage', error.message, 'error');
+        } finally {
+            if (button) button.disabled = false;
+        }
+    }
+
+    async endRoom() {
+        if (!this.roomId) return;
+        if (!window.confirm('Encerrar o quiz agora? As respostas já registradas serão mantidas e o ranking será fechado.')) return;
+        const button = document.getElementById('endRoomButton');
+        if (button) button.disabled = true;
+        try {
+            await ApiClient.post(window.appUrl('api/classrooms/end.php'), { sala_id: this.roomId });
+            await this.refresh();
+            this.setMessage('teacherRoomMessage', 'Quiz encerrado. O ranking final está disponível.', 'success');
+        } catch (error) {
+            this.setMessage('teacherRoomMessage', error.message, 'error');
+        } finally {
+            if (button) button.disabled = false;
+        }
+    }
+
     async refresh() {
         if (this.polling || document.visibilityState === 'hidden') return;
         this.polling = true;
@@ -126,23 +176,35 @@ class ClassroomPortalController {
 
         const statusText = {
             aguardando: 'Sala aberta. Compartilhe o código e defina o tempo antes de liberar o quiz.',
-            em_andamento: 'Quiz em andamento. O tempo é igual para todos os alunos.',
-            encerrada: 'Tempo encerrado. Ranking final disponível.'
+            em_andamento: 'Quiz em andamento. Você pode pausar o tempo e as perguntas ou encerrar a atividade.',
+            pausada: 'Quiz pausado. Os alunos não conseguem responder e o tempo restante está preservado.',
+            encerrada: room.motivo_encerramento === 'todos_concluiram'
+                ? 'Todos os alunos concluíram. Ranking final disponível.'
+                : (room.motivo_encerramento === 'professor' ? 'Quiz encerrado pelo professor. Ranking final disponível.' : 'Tempo encerrado. Ranking final disponível.')
         };
         document.getElementById('teacherRoomStatus').textContent = statusText[room.status] || 'Status da sala indisponível.';
 
         const startButton = document.getElementById('startRoomButton');
+        const pauseButton = document.getElementById('pauseRoomButton');
+        const resumeButton = document.getElementById('resumeRoomButton');
+        const endButton = document.getElementById('endRoomButton');
         const durationSetting = document.getElementById('teacherDurationSetting');
         const timer = document.getElementById('teacherRoomTimer');
         startButton.hidden = room.status !== 'aguardando';
         startButton.disabled = room.participantes < 1;
         startButton.textContent = room.participantes < 1 ? 'Aguardando pelo menos um aluno' : 'Liberar início do quiz';
         durationSetting.hidden = room.status !== 'aguardando';
-        timer.hidden = room.status !== 'em_andamento';
+        pauseButton.hidden = room.status !== 'em_andamento';
+        resumeButton.hidden = room.status !== 'pausada';
+        endButton.hidden = !['em_andamento', 'pausada'].includes(room.status);
+        timer.hidden = !['em_andamento', 'pausada'].includes(room.status);
 
         if (room.status === 'em_andamento') {
             this.syncCountdown(room.segundos_restantes);
-        } else if (room.status !== 'em_andamento') {
+        } else if (room.status === 'pausada') {
+            this.timerDeadlineAt = null;
+            timer.textContent = `Quiz pausado · tempo restante: ${this.formatDuration(room.segundos_restantes)}`;
+        } else {
             this.timerDeadlineAt = null;
         }
 
@@ -175,6 +237,7 @@ class ClassroomPortalController {
 
         const ranking = document.getElementById('teacherRanking');
         if (room.status === 'encerrada') {
+            this.currentClosureReason = room.motivo_encerramento || 'tempo';
             this.renderRanking(ranking, data.ranking || []);
         } else {
             ranking.hidden = true;
@@ -204,7 +267,9 @@ class ClassroomPortalController {
             const name = document.createElement('strong');
             name.textContent = student.nome;
             const detail = document.createElement('small');
-            const status = student.status === 'tempo_esgotado' ? 'Tempo encerrado' : 'Concluiu';
+            const status = student.status === 'tempo_esgotado'
+                ? (this.currentClosureReason === 'professor' ? 'Encerrado pelo professor' : 'Tempo encerrado')
+                : 'Concluiu';
             detail.textContent = `${status} · ${student.acertos}/24 acertos · ${student.respostas}/24 respondidas`;
             identity.append(name, detail);
             const points = document.createElement('b');
@@ -215,7 +280,7 @@ class ClassroomPortalController {
         target.appendChild(list);
         const note = document.createElement('p');
         note.className = 'muted';
-        note.textContent = 'O ranking considera a XP total conquistada até o fim do tempo; em caso de empate, vence quem teve mais acertos.';
+        note.textContent = 'O ranking considera a XP acumulada até o encerramento; em caso de empate, vence quem teve mais acertos.';
         target.appendChild(note);
     }
 
@@ -249,6 +314,20 @@ class ClassroomPortalController {
             return;
         }
 
+        if (room.status === 'pausada') {
+            this.timerDeadlineAt = null;
+            timer.hidden = false;
+            timer.textContent = `Quiz pausado · tempo restante: ${this.formatDuration(room.segundos_restantes)}`;
+            document.getElementById('studentRoomStatus').textContent = 'O professor pausou o quiz. As perguntas estão bloqueadas até a retomada.';
+            document.getElementById('studentRoomProgress').textContent = `Seu progresso está salvo: ${participant.answered_count || 0}/24 perguntas · ${participant.total_xp || 0} XP.`;
+            if (quiz && Number(quiz.roomId) !== Number(room.id)) {
+                this.setIndividualQuizMode('room');
+                quiz.startQuiz(Number(room.id), { participant, answers: data.answers || [] });
+            }
+            if (quiz) quiz.setRoomPaused(true);
+            return;
+        }
+
         if (room.status === 'em_andamento') {
             timer.hidden = false;
             this.syncCountdown(room.segundos_restantes);
@@ -258,18 +337,28 @@ class ClassroomPortalController {
                 this.setIndividualQuizMode('room');
                 quiz.startQuiz(Number(room.id), { participant, answers: data.answers || [] });
             }
+            if (quiz) quiz.setRoomPaused(false);
             return;
         }
 
         this.timerDeadlineAt = null;
         timer.hidden = true;
-        document.getElementById('studentRoomStatus').textContent = participant.status === 'concluido'
-            ? 'Você concluiu o quiz. O tempo da sala terminou e o ranking foi fechado.'
-            : 'O tempo definido pelo professor terminou. Sua pontuação parcial foi registrada no ranking.';
+        const closureReason = room.motivo_encerramento;
+        if (closureReason === 'todos_concluiram') {
+            document.getElementById('studentRoomStatus').textContent = participant.status === 'concluido'
+                ? 'Todos os alunos terminaram! O ranking final foi fechado.'
+                : 'A sala foi encerrada após a conclusão dos demais alunos. Sua pontuação está no ranking.';
+        } else if (closureReason === 'professor') {
+            document.getElementById('studentRoomStatus').textContent = 'O professor encerrou o quiz. Sua pontuação registrada está no ranking final.';
+        } else {
+            document.getElementById('studentRoomStatus').textContent = participant.status === 'concluido'
+                ? 'Você concluiu o quiz. O ranking final está disponível.'
+                : 'O tempo definido pelo professor terminou. Sua pontuação parcial foi registrada no ranking.';
+        }
         document.getElementById('studentRoomProgress').textContent = `Resultado: ${participant.total_xp || 0} XP · ${participant.correct_count || 0}/24 acertos · ${participant.answered_count || 0}/24 respostas.`;
         if (quiz && this.finishedRoomDisplayedId !== Number(room.id)) {
             this.setIndividualQuizMode('finished');
-            quiz.finishRoomQuiz(Number(room.id), participant, data.answers || []);
+            quiz.finishRoomQuiz(Number(room.id), participant, data.answers || [], closureReason);
             this.finishedRoomDisplayedId = Number(room.id);
         }
     }
@@ -304,6 +393,13 @@ class ClassroomPortalController {
         const seconds = Math.max(0, Number(secondsRemaining) || 0);
         this.timerDeadlineAt = Date.now() + seconds * 1000;
         this.updateCountdown();
+    }
+
+    formatDuration(totalSeconds) {
+        const seconds = Math.max(0, Number(totalSeconds) || 0);
+        const minutes = Math.floor(seconds / 60).toString().padStart(2, '0');
+        const remainder = (seconds % 60).toString().padStart(2, '0');
+        return `${minutes}:${remainder}`;
     }
 
     updateCountdown() {

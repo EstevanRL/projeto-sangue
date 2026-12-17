@@ -199,6 +199,8 @@ class GeneticsQuizController {
         this.correctCount = 0;
         this.answerHistory = [];
         this.roomFinished = false;
+        this.roomAutoClosed = false;
+        this.roomPaused = false;
         this.selectedAnswer = null;
         this.answered = false;
         this.bindEvents();
@@ -294,6 +296,7 @@ class GeneticsQuizController {
             if (this.roomId) {
                 this.xp = Number(response.data.total_xp) || 0;
                 this.correctCount = Number(response.data.correct_count) || 0;
+                this.roomAutoClosed = Boolean(response.data.room_finished);
             } else {
                 this.xp += earned;
                 if (isCorrect) this.correctCount += 1;
@@ -343,7 +346,7 @@ class GeneticsQuizController {
             this.renderQuestion();
             this.el('questionText').focus?.();
         } else {
-            this.showResults();
+            this.showResults({ roomEnded: Boolean(this.roomAutoClosed) });
         }
     }
 
@@ -373,7 +376,7 @@ class GeneticsQuizController {
         } else if (roomEnded) {
             resultMessage = 'A sala foi encerrada. Sua pontuação final foi registrada no ranking do professor.';
         } else if (this.roomId) {
-            resultMessage = 'Você concluiu as 24 perguntas! Sua pontuação está registrada e será exibida no ranking quando o tempo da sala terminar.';
+            resultMessage = 'Você concluiu as 24 perguntas! Sua pontuação está registrada. A sala será encerrada automaticamente quando todos os alunos concluírem, ou antes disso se o professor encerrar a atividade.';
         } else {
             resultMessage = percent >= 75
                 ? 'Ótimo trabalho! Você está conseguindo relacionar as informações genéticas aos tipos sanguíneos.'
@@ -438,6 +441,39 @@ class GeneticsQuizController {
         this.results.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
+    setRoomPaused(paused) {
+        this.roomPaused = Boolean(paused);
+        if (!this.roomId || !this.game) return;
+
+        let notice = this.el('roomPausedNotice');
+        if (!notice) {
+            notice = document.createElement('div');
+            notice.id = 'roomPausedNotice';
+            notice.className = 'quiz-paused-notice';
+            notice.setAttribute('role', 'status');
+            notice.setAttribute('aria-live', 'polite');
+            notice.textContent = '⏸ Quiz pausado pelo professor. Suas respostas e seu progresso estão preservados.';
+            this.game.insertBefore(notice, this.game.firstChild);
+        }
+        notice.hidden = !this.roomPaused;
+
+        this.el('answerOptions')?.querySelectorAll('input').forEach((input) => {
+            input.disabled = this.roomPaused || this.answered;
+        });
+        const confirm = this.el('checkAnswer');
+        if (confirm) {
+            confirm.disabled = this.roomPaused || this.answered || this.selectedAnswer === null;
+        }
+        const next = this.el('nextQuestion');
+        if (next) next.disabled = this.roomPaused;
+        const hint = this.el('hintDetails');
+        if (hint) {
+            hint.style.pointerEvents = this.roomPaused ? 'none' : '';
+            hint.style.opacity = this.roomPaused ? '0.55' : '';
+            if (this.roomPaused) hint.open = false;
+        }
+    }
+
     applyRoomProgress(participant, answers) {
         this.answerHistory = (Array.isArray(answers) ? answers : []).slice(0, this.questions.length).map((answer) => ({
             selected: Number(answer.resposta),
@@ -451,7 +487,7 @@ class GeneticsQuizController {
         this.correctCount = Number(participant?.correct_count) || 0;
     }
 
-    finishRoomQuiz(roomId, participant, answers) {
+    finishRoomQuiz(roomId, participant, answers, closureReason = 'tempo') {
         const normalizedRoomId = Number(roomId);
         if (this.roomId === normalizedRoomId && this.roomFinished) return;
 
@@ -459,7 +495,7 @@ class GeneticsQuizController {
         this.applyRoomProgress(participant, answers);
         this.roomFinished = true;
         const partial = this.current < this.questions.length;
-        const timedOut = participant?.status === 'tempo_esgotado';
+        const timedOut = participant?.status === 'tempo_esgotado' && closureReason === 'tempo';
         this.setHidden(this.intro, true);
         this.showResults({ roomEnded: true, partial, timedOut });
     }
@@ -467,6 +503,8 @@ class GeneticsQuizController {
     suspendForWaitingRoom() {
         this.roomId = null;
         this.roomFinished = false;
+        this.roomAutoClosed = false;
+        this.roomPaused = false;
         this.current = 0;
         this.xp = 0;
         this.streak = 0;
@@ -482,6 +520,8 @@ class GeneticsQuizController {
     startQuiz(roomId = null, progress = null) {
         this.roomId = roomId ? Number(roomId) : null;
         this.roomFinished = false;
+        this.roomAutoClosed = false;
+        this.roomPaused = false;
         this.current = 0;
         this.xp = 0;
         this.streak = 0;

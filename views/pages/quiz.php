@@ -17,7 +17,7 @@
 <section class="card classroom-panel" id="classroomPortal" data-classroom-role="professor">
     <p class="quiz-eyebrow">MODO PROFESSOR</p>
     <h2>Salas de quiz</h2>
-    <p class="muted">Crie uma sala, compartilhe o código e acompanhe os alunos. Antes de liberar o quiz, defina quantos minutos a turma terá para responder.</p>
+    <p class="muted">Crie uma sala, compartilhe o código e acompanhe os alunos. Defina o tempo, pause ou retome a atividade e encerre antecipadamente quando necessário. Se todos terminarem, o ranking será fechado automaticamente.</p>
     <button type="button" class="button" id="createRoomButton">Criar sala e gerar código</button>
     <div id="teacherRoom" class="classroom-room" hidden>
         <div class="classroom-room-code"><span>Código da sala</span><strong id="teacherRoomCode">------</strong></div>
@@ -30,7 +30,12 @@
             <small>O cronômetro começa quando você liberar o início. Escolha entre 1 e 180 minutos.</small>
         </div>
         <p id="teacherRoomTimer" class="classroom-timer" hidden aria-live="polite"></p>
-        <button type="button" class="button" id="startRoomButton" disabled>Liberar início do quiz</button>
+        <div class="classroom-control-actions">
+            <button type="button" class="button" id="startRoomButton" disabled>Liberar início do quiz</button>
+            <button type="button" class="button secondary" id="pauseRoomButton" hidden>Pausar quiz</button>
+            <button type="button" class="button" id="resumeRoomButton" hidden>Retomar quiz</button>
+            <button type="button" class="button danger" id="endRoomButton" hidden>Encerrar quiz agora</button>
+        </div>
         <div id="teacherRanking" class="classroom-ranking" hidden></div>
     </div>
     <div class="form-message" id="teacherRoomMessage" role="status" aria-live="polite"></div>
@@ -39,7 +44,7 @@
 <section class="card classroom-panel" id="classroomPortal" data-classroom-role="aluno">
     <p class="quiz-eyebrow">MODO ALUNO</p>
     <h2>Entrar em uma sala</h2>
-    <p class="muted">Digite o código recebido do professor. Você ficará na sala de espera até ele liberar o quiz e, quando começar, terá o tempo definido pelo professor.</p>
+    <p class="muted">Digite o código recebido do professor. Você ficará na sala de espera até ele liberar o quiz. O professor pode pausar a atividade; durante a pausa, suas perguntas e o cronômetro ficam suspensos.</p>
     <div id="studentJoinPanel" class="classroom-join-form">
         <label for="classroomCode">Código da sala</label>
         <input id="classroomCode" type="text" maxlength="6" inputmode="text" autocomplete="off" placeholder="Ex.: A1B2C3">
@@ -129,5 +134,5 @@
     </div>
 </section>
 
-<script src="<?= htmlspecialchars(app_url('assets/js/quiz.js'), ENT_QUOTES, 'UTF-8') ?>" defer></script>
-<script src="<?= htmlspecialchars(app_url('assets/js/classroom.js'), ENT_QUOTES, 'UTF-8') ?>" defer></script>
+<script src="<?= htmlspecialchars(app_url('assets/js/quiz.js') . '?v=20261217-room-controls-pause1', ENT_QUOTES, 'UTF-8') ?>" defer></script>
+<script src="<?= htmlspecialchars(app_url('assets/js/classroom.js') . '?v=20261217-room-controls-pause1', ENT_QUOTES, 'UTF-8') ?>" defer></script>
