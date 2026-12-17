@@ -39,11 +39,9 @@
             <a href="<?= htmlspecialchars(app_url('quiz.php'), ENT_QUOTES, 'UTF-8') ?>">Quiz de genética</a>
             <?php if ($isLoggedIn): ?>
                 <a href="<?= htmlspecialchars(app_url('dashboard.php'), ENT_QUOTES, 'UTF-8') ?>">Início</a>
-                <?php if (($currentUser['perfil'] ?? '') === 'aluno'): ?>
-                    <a href="<?= htmlspecialchars(app_url('consulta.php'), ENT_QUOTES, 'UTF-8') ?>">Consulta</a>
-                    <a href="<?= htmlspecialchars(app_url('explorar.php'), ENT_QUOTES, 'UTF-8') ?>">Explorar</a>
-                    <a href="<?= htmlspecialchars(app_url('historico.php'), ENT_QUOTES, 'UTF-8') ?>">Histórico</a>
-                <?php endif; ?>
+                <a href="<?= htmlspecialchars(app_url('consulta.php'), ENT_QUOTES, 'UTF-8') ?>">Consulta</a>
+                <a href="<?= htmlspecialchars(app_url('explorar.php'), ENT_QUOTES, 'UTF-8') ?>">Explorar</a>
+                <a href="<?= htmlspecialchars(app_url('historico.php'), ENT_QUOTES, 'UTF-8') ?>">Histórico</a>
                 <a href="<?= htmlspecialchars(app_url('info.php'), ENT_QUOTES, 'UTF-8') ?>">Entenda</a>
                 <a href="<?= htmlspecialchars(app_url('projeto.php'), ENT_QUOTES, 'UTF-8') ?>">Projeto</a>
                 <form class="nav-logout-form" data-ajax-logout action="<?= htmlspecialchars(app_url('api/auth/logout.php'), ENT_QUOTES, 'UTF-8') ?>" method="post">
